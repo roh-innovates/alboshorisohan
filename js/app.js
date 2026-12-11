@@ -15,6 +15,20 @@
   let activeArchiveFilter = "all";
   let opinionAutoPlay = true;
   let opinionTimer = null;
+  let chroniclesTimer = null;
+  let chroniclesCleanup = null;
+  let isInitialRender = true;
+  let revealObserver = null;
+  let counterObserver = null;
+  let scrollRafId = null;
+  let particleRafId = null;
+  let particleCleanup = null;
+  let cursorHaloBound = false;
+
+  const prefersReducedMotion = () =>
+    Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const hasFinePointer = () =>
+    Boolean(window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches);
 
   const ICONS = {
     home: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/></svg>',
@@ -152,7 +166,7 @@
 
     footer.innerHTML = `
       <div class="wrap">
-        <div class="footer-top">
+        <div class="footer-top reveal-stagger">
           <div>
             <a href="index.html" class="brand-mark">
               <span>${esc(c.brand)}</span><span class="brand-dot" aria-hidden="true"></span>
@@ -206,7 +220,7 @@
 
   function renderFieldGalleryMarkup(items) {
     return `
-      <div class="field-gallery reveal">
+      <div class="field-gallery reveal-stagger">
         ${items
           .map(
             (item) => `
@@ -230,6 +244,44 @@
     `;
   }
 
+  function renderMottoMarquee(c, dark = false) {
+    const items =
+      currentLang === "bn"
+        ? [
+            c.motto,
+            c.hero.ctaSecondary,
+            "শিবগঞ্জ উপজেলা পরিষদ নির্বাচন",
+            "জনগণই রাষ্ট্রের মূল শক্তি",
+            "নবীন-প্রবীণের সমন্বিত নেতৃত্ব",
+            "স্বচ্ছ ও জবাবদিহিমূলক রাজনীতি"
+          ]
+        : [
+            c.motto,
+            c.hero.ctaSecondary,
+            "Shibganj Upazila Parishad Election",
+            "People Are The True Strength",
+            "Youth Energy & Elder Wisdom",
+            "Accountable Transparent Politics"
+          ];
+
+    const groupHtml = items
+      .map(
+        (txt) => `
+      <span class="motto-item">${esc(txt)}</span>
+      <span class="motto-sep" aria-hidden="true"></span>`
+      )
+      .join("");
+
+    return `
+      <div class="motto-marquee ${dark ? "motto-marquee--dark" : ""}" aria-hidden="true">
+        <div class="motto-track">
+          <div class="motto-group">${groupHtml}</div>
+          <div class="motto-group">${groupHtml}</div>
+        </div>
+      </div>
+    `;
+  }
+
   /* ------------------------------------------------------------------------
      HOMEPAGE RENDERER (index.html)
      ------------------------------------------------------------------------ */
@@ -238,15 +290,22 @@
     if (!main) return;
     const { LINKS, IMAGES } = window.SITE_META;
     const creed = c.philosophy.creedTabs[activeCreedIndex] || c.philosophy.creedTabs[0];
+    const heroAnimClass = isInitialRender ? "hero-animate" : "";
 
     main.innerHTML = `
-      <!-- 1. HERO (DARK INDIGO WITH TRANSPARENT CUTOUT PORTRAIT) -->
-      <section class="hero" id="home">
+      <!-- 1. HERO (DARK INDIGO WITH TRANSPARENT CUTOUT PORTRAIT & PARTICLES) -->
+      <section class="hero ${heroAnimClass}" id="home">
+        <canvas class="hero-particles" aria-hidden="true"></canvas>
+        <div class="hero-aura hero-aura--clay" aria-hidden="true"></div>
+        <div class="hero-aura hero-aura--indigo" aria-hidden="true"></div>
         <div class="hero-ghost" aria-hidden="true">${esc(c.hero.watermark)}</div>
         <div class="wrap hero-grid">
           <div class="hero-copy">
             <p class="eyebrow">${esc(c.hero.eyebrow)}</p>
-            <h1 class="hero-name">${esc(c.brandFirst)}<br>${esc(c.brandLast)}</h1>
+            <h1 class="hero-name">
+              <span class="line-mask"><span class="line-inner">${esc(c.brandFirst)}</span></span>
+              <span class="line-mask"><span class="line-inner">${esc(c.brandLast)}</span></span>
+            </h1>
             <ul class="hero-roles">
               ${c.hero.roles.map((r) => `<li>${esc(r)}</li>`).join("")}
             </ul>
@@ -272,6 +331,8 @@
         </div>
       </section>
 
+      ${renderMottoMarquee(c, false)}
+
       <!-- 2. AT A GLANCE (WARM CREAM) -->
       <section class="band band--paper" id="about">
         <div class="wrap glance-grid">
@@ -284,8 +345,8 @@
               ${ICONS.arrowRight}
             </a>
           </div>
-          <div class="reveal">
-            <ol class="ledger">
+          <div>
+            <ol class="ledger reveal-stagger">
               ${c.atAGlance.ledger
                 .map(
                   (row) => `
@@ -309,18 +370,17 @@
       <!-- 3. POLITICAL PHILOSOPHY & COMMITMENTS (DEEP INDIGO) -->
       <section class="band band--dark" id="vision">
         <div class="wrap philosophy-grid">
-          <div class="philosophy-sticky reveal">
-            <figure class="philosophy-figure">
+          <div class="philosophy-sticky">
+            <figure class="philosophy-figure reveal-media">
               <img
                 src="${IMAGES.protestYouthMic}"
                 alt="${esc(c.philosophy.photoAlt)}"
                 style="object-position:center 18%;cursor:zoom-in"
                 data-lightbox-src="${IMAGES.protestYouthMic}"
                 data-lightbox-cap="${esc(c.philosophy.photoCaption)}"
-                loading="lazy"
               />
             </figure>
-            <div class="creed-card" aria-live="polite">
+            <div class="creed-card reveal" aria-live="polite">
               <span class="creed-mark" aria-hidden="true">“</span>
               <blockquote class="creed-quote" id="creed-quote-text">${esc(creed.quote)}</blockquote>
               <div class="creed-meta">
@@ -340,11 +400,13 @@
             </div>
           </div>
 
-          <div class="reveal">
-            <p class="eyebrow">${esc(c.philosophy.eyebrow)}</p>
-            <h2 class="h2">${esc(c.philosophy.title)}</h2>
+          <div>
+            <div class="reveal">
+              <p class="eyebrow">${esc(c.philosophy.eyebrow)}</p>
+              <h2 class="h2">${esc(c.philosophy.title)}</h2>
+            </div>
 
-            <div class="pillars-list">
+            <div class="pillars-list reveal-stagger">
               ${c.philosophy.pillars
                 .map(
                   (p) => `
@@ -360,15 +422,15 @@
                 .join("")}
             </div>
 
-            <a href="campaign.html" class="manifesto-banner">
+            <a href="campaign.html" class="manifesto-banner reveal">
               <span class="manifesto-badge">${esc(c.philosophy.manifestoBanner.badge)}</span>
               <h3 class="manifesto-title">${esc(c.philosophy.manifestoBanner.title)}</h3>
               <p class="manifesto-desc">${esc(c.philosophy.manifestoBanner.desc)}</p>
               <span class="manifesto-cta">${esc(c.philosophy.manifestoBanner.cta)} ${ICONS.arrowRight}</span>
             </a>
 
-            <p class="commitments-heading">${esc(c.philosophy.commitmentsEyebrow)}</p>
-            <div class="accordion">
+            <p class="commitments-heading reveal">${esc(c.philosophy.commitmentsEyebrow)}</p>
+            <div class="accordion reveal-stagger">
               ${c.philosophy.commitments
                 .map(
                   (item, idx) => `
@@ -400,32 +462,33 @@
               <button type="button" class="circle-btn" id="chronicles-next" aria-label="${esc(c.chronicles.nextAria)}">${ICONS.arrowRight}</button>
             </div>
           </div>
-        </div>
+          <div class="chronicles-rail reveal-stagger" id="chronicles-rail" tabindex="0">
+            ${c.chronicles.chapters
+              .map(
+                (ch) => `
+              <a href="${ch.href}" class="chapter-card ${ch.dark ? "chapter-card--dark" : ""}">
+                <div class="chapter-thumb">
+                  <img src="${ch.image}" alt="${esc(ch.title)}" style="object-position:${ch.imgPos || "center center"}" loading="lazy" />
+                  <span class="chapter-num-badge">${esc(ch.num)}</span>
+                </div>
+                <div class="chapter-body">
+                  <span class="chapter-period">${esc(ch.period)}</span>
+                  <h3 class="chapter-title">${esc(ch.title)}</h3>
+                  <p class="chapter-excerpt">${esc(ch.excerpt)}</p>
+                </div>
+              </a>`
+              )
+              .join("")}
+          </div>
 
-        <div class="chronicles-rail" id="chronicles-rail" tabindex="0">
-          ${c.chronicles.chapters
-            .map(
-              (ch) => `
-            <a href="${ch.href}" class="chapter-card ${ch.dark ? "chapter-card--dark" : ""}">
-              <div class="chapter-thumb">
-                <img src="${ch.image}" alt="${esc(ch.title)}" style="object-position:${ch.imgPos || "center center"}" loading="lazy" />
-                <span class="chapter-num-badge">${esc(ch.num)}</span>
-              </div>
-              <div class="chapter-body">
-                <span class="chapter-period">${esc(ch.period)}</span>
-                <h3 class="chapter-title">${esc(ch.title)}</h3>
-                <p class="chapter-excerpt">${esc(ch.excerpt)}</p>
-              </div>
-            </a>`
-            )
-            .join("")}
-        </div>
+          <div class="rail-dots" id="chronicles-dots" role="tablist" aria-label="Carousel pagination"></div>
 
-        <div class="wrap rail-footer">
-          <a href="silsila.html" class="link-arrow">
-            <span>${esc(c.chronicles.allLink)}</span>
-            ${ICONS.arrowRight}
-          </a>
+          <div class="rail-footer">
+            <a href="silsila.html" class="link-arrow">
+              <span>${esc(c.chronicles.allLink)}</span>
+              ${ICONS.arrowRight}
+            </a>
+          </div>
         </div>
 
         <div class="wrap" style="margin-top:clamp(56px,7vw,88px);padding-top:clamp(48px,6vw,72px);border-top:1px solid var(--rule-light)">
@@ -441,12 +504,14 @@
       <!-- 5. SHIBGANJ CAMPAIGN SPOTLIGHT (FULL-BLEED BACKDROP) -->
       <section class="spotlight" id="campaign-spotlight">
         <div class="spotlight-bg" style="background-image:url('${IMAGES.protestNightMics}');background-position:center 28%" aria-hidden="true"></div>
-        <div class="wrap spotlight-inner reveal">
-          <p class="eyebrow">${esc(c.spotlight.eyebrow)}</p>
-          <h2 class="spotlight-title">${esc(c.spotlight.title)}</h2>
-          <p class="spotlight-quote">${esc(c.spotlight.quote)}</p>
+        <div class="wrap spotlight-inner">
+          <div class="reveal">
+            <p class="eyebrow">${esc(c.spotlight.eyebrow)}</p>
+            <h2 class="spotlight-title">${esc(c.spotlight.title)}</h2>
+            <p class="spotlight-quote">${esc(c.spotlight.quote)}</p>
+          </div>
 
-          <div class="moments-grid">
+          <div class="moments-grid reveal-stagger">
             ${c.spotlight.moments
               .map(
                 (m) => `
@@ -459,7 +524,7 @@
               .join("")}
           </div>
 
-          <div class="spotlight-actions">
+          <div class="spotlight-actions reveal">
             <a href="campaign.html" class="btn btn--white">
               <span>${esc(c.spotlight.ctaPrimary)}</span>
               ${ICONS.arrowRight}
@@ -494,7 +559,7 @@
             </div>
           </div>
 
-          <div class="opinion-reel" id="opinion-reel">
+          <div class="opinion-reel reveal-stagger" id="opinion-reel">
             ${c.opinions.items
               .map(
                 (op, idx) => `
@@ -540,7 +605,7 @@
               </div>
             </div>
 
-            <div class="social-grid">
+            <div class="social-grid reveal-stagger">
               ${c.contact.socials
                 .map(
                   (s) => `
@@ -588,8 +653,9 @@
     `;
 
     bindCreedTabs(c);
+    bindSmoothAccordion();
     bindChroniclesRail();
-    renderOpinionStage(c);
+    renderOpinionStage(c, false);
     bindOpinionControls(c);
     bindContactForm(c);
     bindLightbox();
@@ -600,15 +666,28 @@
     const buttons = document.querySelectorAll("[data-creed-idx]");
     buttons.forEach((btn) => {
       btn.addEventListener("click", () => {
-        activeCreedIndex = Number(btn.getAttribute("data-creed-idx")) || 0;
+        const nextIdx = Number(btn.getAttribute("data-creed-idx")) || 0;
+        if (nextIdx === activeCreedIndex) return;
+        activeCreedIndex = nextIdx;
         const item = c.philosophy.creedTabs[activeCreedIndex];
         if (!item) return;
         const q = document.getElementById("creed-quote-text");
         const a = document.getElementById("creed-author");
         const n = document.getElementById("creed-note");
-        if (q) q.textContent = item.quote;
+        const meta = a ? a.parentElement : null;
+        if (q) {
+          q.textContent = item.quote;
+          q.classList.remove("creed-fade");
+          void q.offsetWidth;
+          q.classList.add("creed-fade");
+        }
         if (a) a.textContent = "— " + item.attribution;
         if (n) n.textContent = item.note;
+        if (meta) {
+          meta.classList.remove("creed-fade");
+          void meta.offsetWidth;
+          meta.classList.add("creed-fade");
+        }
         buttons.forEach((b, idx) => {
           b.classList.toggle("is-active", idx === activeCreedIndex);
           b.setAttribute("aria-selected", String(idx === activeCreedIndex));
@@ -617,20 +696,156 @@
     });
   }
 
+  function stopChroniclesAutoPlay() {
+    if (chroniclesTimer) {
+      clearInterval(chroniclesTimer);
+      chroniclesTimer = null;
+    }
+    if (typeof chroniclesCleanup === "function") {
+      chroniclesCleanup();
+      chroniclesCleanup = null;
+    }
+  }
+
   function bindChroniclesRail() {
+    stopChroniclesAutoPlay();
     const rail = document.getElementById("chronicles-rail");
     const prev = document.getElementById("chronicles-prev");
     const next = document.getElementById("chronicles-next");
+    const dotsWrap = document.getElementById("chronicles-dots");
     if (!rail) return;
-    const step = () => Math.min(390, rail.clientWidth * 0.85);
-    if (prev) prev.addEventListener("click", () => rail.scrollBy({ left: -step(), behavior: "smooth" }));
-    if (next) next.addEventListener("click", () => rail.scrollBy({ left: step(), behavior: "smooth" }));
+
+    let currentIdx = 0;
+    let stopCount = 1;
+    let paused = false;
+    let scrollSyncRaf = null;
+
+    function getMetrics() {
+      const card = rail.querySelector(".chapter-card");
+      const gap = parseFloat(window.getComputedStyle(rail).columnGap || window.getComputedStyle(rail).gap) || 22;
+      const stepW = card ? card.getBoundingClientRect().width + gap : Math.max(280, rail.clientWidth / 3);
+      const maxScroll = Math.max(0, rail.scrollWidth - rail.clientWidth);
+      const count = maxScroll <= 4 ? 1 : Math.max(2, Math.round(maxScroll / stepW) + 1);
+      return { stepW, maxScroll, count };
+    }
+
+    function updateActiveDot(idx) {
+      currentIdx = Math.max(0, Math.min(stopCount - 1, idx));
+      if (!dotsWrap) return;
+      dotsWrap.querySelectorAll(".rail-dot").forEach((dot, i) => {
+        const active = i === currentIdx;
+        dot.classList.toggle("is-active", active);
+        dot.setAttribute("aria-selected", String(active));
+      });
+    }
+
+    function goTo(idx) {
+      const { stepW, maxScroll, count } = getMetrics();
+      stopCount = count;
+      const target = ((idx % stopCount) + stopCount) % stopCount;
+      const left = target === stopCount - 1 ? maxScroll : Math.min(maxScroll, Math.round(target * stepW));
+      rail.scrollTo({ left, behavior: "smooth" });
+      updateActiveDot(target);
+      restartTimer();
+    }
+
+    function renderDots() {
+      const { count } = getMetrics();
+      stopCount = count;
+      if (!dotsWrap) return;
+      if (stopCount <= 1) {
+        dotsWrap.innerHTML = "";
+        return;
+      }
+      if (currentIdx >= stopCount) currentIdx = stopCount - 1;
+      dotsWrap.innerHTML = Array.from({ length: stopCount }, (_, i) => {
+        const active = i === currentIdx;
+        return `<button type="button" role="tab" class="rail-dot ${active ? "is-active" : ""}" data-rail-dot="${i}" aria-selected="${active}" aria-label="Slide ${i + 1}"></button>`;
+      }).join("");
+      dotsWrap.querySelectorAll("[data-rail-dot]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          goTo(Number(btn.getAttribute("data-rail-dot")) || 0);
+        });
+      });
+    }
+
+    function restartTimer() {
+      if (chroniclesTimer) {
+        clearInterval(chroniclesTimer);
+        chroniclesTimer = null;
+      }
+      if (prefersReducedMotion()) return;
+      chroniclesTimer = setInterval(() => {
+        if (paused || document.hidden || stopCount <= 1) return;
+        const rect = rail.getBoundingClientRect();
+        if (rect.bottom < -120 || rect.top > window.innerHeight + 120) return;
+        goTo(currentIdx + 1);
+      }, 3800);
+    }
+
+    const onScroll = () => {
+      if (scrollSyncRaf) return;
+      scrollSyncRaf = window.requestAnimationFrame(() => {
+        scrollSyncRaf = null;
+        const { stepW, maxScroll, count } = getMetrics();
+        if (count !== stopCount) renderDots();
+        if (maxScroll <= 4) {
+          updateActiveDot(0);
+          return;
+        }
+        const approx = rail.scrollLeft >= maxScroll - 8 ? stopCount - 1 : Math.round(rail.scrollLeft / stepW);
+        updateActiveDot(approx);
+      });
+    };
+
+    const onPause = () => {
+      paused = true;
+    };
+    const onResume = () => {
+      paused = false;
+    };
+    const onResize = () => {
+      renderDots();
+    };
+
+    if (prev) prev.addEventListener("click", () => goTo(currentIdx - 1));
+    if (next) next.addEventListener("click", () => goTo(currentIdx + 1));
+
+    const pauseTargets = [rail, prev, next, dotsWrap].filter(Boolean);
+    pauseTargets.forEach((el) => {
+      el.addEventListener("pointerenter", onPause);
+      el.addEventListener("pointerleave", onResume);
+      el.addEventListener("focusin", onPause);
+      el.addEventListener("focusout", onResume);
+    });
+
+    rail.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onResize, { passive: true });
+
+    chroniclesCleanup = () => {
+      rail.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onResize);
+      pauseTargets.forEach((el) => {
+        el.removeEventListener("pointerenter", onPause);
+        el.removeEventListener("pointerleave", onResume);
+        el.removeEventListener("focusin", onPause);
+        el.removeEventListener("focusout", onResume);
+      });
+    };
+
+    renderDots();
+    restartTimer();
   }
 
-  function renderOpinionStage(c) {
+  function renderOpinionStage(c, animate = true) {
     const stage = document.getElementById("opinion-stage");
     if (!stage) return;
     const op = c.opinions.items[activeOpinionIndex] || c.opinions.items[0];
+
+    const progressHtml =
+      opinionAutoPlay && !prefersReducedMotion()
+        ? '<div class="opinion-progress" aria-hidden="true"><div class="opinion-progress-bar"></div></div>'
+        : "";
 
     const leftPoster = op.posterImage
       ? `
@@ -643,6 +858,7 @@
           data-lightbox-cap="${esc(op.headline)} — ${esc(op.date)}"
         />
         <span class="poster-zoom-hint">${esc(c.opinions.zoomPosterHint)}</span>
+        ${progressHtml}
       </div>`
       : `
       <div class="opinion-poster">
@@ -658,8 +874,11 @@
           <span class="poster-sign">— ${esc(c.brand)}</span>
           <span class="poster-tag">${esc(c.nav.campaign)}</span>
         </div>
+        ${progressHtml}
       </div>`;
 
+    stage.classList.toggle("is-animated", Boolean(animate));
+    stage.classList.toggle("is-paused", !opinionAutoPlay);
     stage.innerHTML = `
       ${leftPoster}
       <div class="opinion-detail">
@@ -696,10 +915,13 @@
     });
 
     bindLightbox();
+    bindCardTiltAndGlow(stage);
+    bindMagneticElements(stage);
   }
 
   function bindOpinionControls(c) {
     const reel = document.getElementById("opinion-reel");
+    const stage = document.getElementById("opinion-stage");
     const cards = document.querySelectorAll("[data-op-idx]");
     const prev = document.getElementById("opinion-prev");
     const next = document.getElementById("opinion-next");
@@ -708,7 +930,8 @@
     function selectOpinion(idx, scrollCard) {
       const total = c.opinions.items.length;
       activeOpinionIndex = ((idx % total) + total) % total;
-      renderOpinionStage(c);
+      renderOpinionStage(c, true);
+      if (opinionAutoPlay) startOpinionAutoPlay(c);
       if (scrollCard && reel) {
         const target = reel.querySelector(`[data-op-idx="${activeOpinionIndex}"]`);
         if (target) {
@@ -729,8 +952,13 @@
       pause.addEventListener("click", () => {
         opinionAutoPlay = !opinionAutoPlay;
         pause.textContent = opinionAutoPlay ? "||" : "▶";
-        if (opinionAutoPlay) startOpinionAutoPlay(c);
-        else stopOpinionAutoPlay();
+        if (stage) stage.classList.toggle("is-paused", !opinionAutoPlay);
+        if (opinionAutoPlay) {
+          renderOpinionStage(c, false);
+          startOpinionAutoPlay(c);
+        } else {
+          stopOpinionAutoPlay();
+        }
       });
     }
   }
@@ -749,7 +977,7 @@
     opinionTimer = setInterval(() => {
       if (document.hidden) return;
       activeOpinionIndex = (activeOpinionIndex + 1) % c.opinions.items.length;
-      renderOpinionStage(c);
+      renderOpinionStage(c, true);
     }, 8000);
   }
 
@@ -796,15 +1024,18 @@
     if (!main) return;
     const { IMAGES } = window.SITE_META;
     const ap = c.aboutPage;
+    const heroAnimClass = isInitialRender ? "hero-animate" : "";
 
     main.innerHTML = `
-      <section class="sub-hero">
+      <section class="sub-hero ${heroAnimClass}">
+        <canvas class="hero-particles" aria-hidden="true"></canvas>
+        <div class="hero-aura hero-aura--clay" aria-hidden="true"></div>
         <div class="sub-hero-bg" style="background-image:url('${IMAGES.protestNightMics}');background-position:center 28%" aria-hidden="true"></div>
         <div class="sub-watermark" aria-hidden="true">${esc(c.hero.watermark)}</div>
         <div class="wrap sub-hero-inner">
           <a href="index.html" class="sub-back">${ICONS.arrowLeft} <span>${esc(ap.backHome)}</span></a>
           <p class="eyebrow">${esc(ap.eyebrow)}</p>
-          <h1 class="sub-title">${esc(ap.title)}</h1>
+          <h1 class="sub-title"><span class="line-mask"><span class="line-inner">${esc(ap.title)}</span></span></h1>
           <p class="lead">${esc(ap.subtitle)}</p>
         </div>
       </section>
@@ -812,7 +1043,9 @@
       <section class="band band--paper">
         <div class="wrap bio-layout">
           <aside class="bio-sidebar">
-            <img class="arched-portrait" src="${IMAGES.portraitHero}" alt="${esc(c.hero.portraitAlt)}" />
+            <div class="reveal-media">
+              <img class="arched-portrait" src="${IMAGES.portraitHero}" alt="${esc(c.hero.portraitAlt)}" />
+            </div>
             <h2 class="bio-side-name">${esc(c.brand)}</h2>
             <p class="bio-side-role">${esc(ap.sidebarRole)}</p>
             <ul class="bio-meta-list">
@@ -850,7 +1083,7 @@
                 ${
                   ch.figure
                     ? `
-                  <figure class="bio-figure">
+                  <figure class="bio-figure reveal-media">
                     <img
                       src="${ch.figure.src}"
                       alt="${esc(ch.figure.caption)}"
@@ -916,15 +1149,18 @@
     if (!main) return;
     const { IMAGES } = window.SITE_META;
     const sp = c.silsilaPage;
+    const heroAnimClass = isInitialRender ? "hero-animate" : "";
 
     main.innerHTML = `
-      <section class="sub-hero">
+      <section class="sub-hero ${heroAnimClass}">
+        <canvas class="hero-particles" aria-hidden="true"></canvas>
+        <div class="hero-aura hero-aura--clay" aria-hidden="true"></div>
         <div class="sub-hero-bg" style="background-image:url('${IMAGES.protestNightMics}');background-position:center 28%" aria-hidden="true"></div>
         <div class="sub-watermark" aria-hidden="true">${esc(sp.title)}</div>
         <div class="wrap sub-hero-inner">
           <a href="index.html" class="sub-back">${ICONS.arrowLeft} <span>${esc(sp.backHome)}</span></a>
           <p class="eyebrow">${esc(sp.eyebrow)}</p>
-          <h1 class="sub-title">${esc(sp.title)}</h1>
+          <h1 class="sub-title"><span class="line-mask"><span class="line-inner">${esc(sp.title)}</span></span></h1>
           <p class="lead">${esc(sp.subtitle)}</p>
         </div>
       </section>
@@ -939,7 +1175,7 @@
               <article class="tl-item ${ch.dark ? "tl-item--dark" : ""} reveal" id="${ch.id}">
                 <span class="tl-node" aria-hidden="true"></span>
                 <div class="tl-card">
-                  <div class="tl-media">
+                  <div class="tl-media reveal-media">
                     <img
                       src="${ch.image}"
                       alt="${esc(ch.title)}"
@@ -976,7 +1212,7 @@
       <section class="band band--dark">
         <div class="wrap">
           <p class="eyebrow">${esc(sp.statsEyebrow)}</p>
-          <div class="stats-grid reveal">
+          <div class="stats-grid reveal-stagger">
             ${sp.stats
               .map(
                 (st) => `
@@ -988,8 +1224,8 @@
               .join("")}
           </div>
 
-          <h2 class="h2">${esc(sp.rolesTitle)}</h2>
-          <div class="role-grid reveal">
+          <h2 class="h2 reveal">${esc(sp.rolesTitle)}</h2>
+          <div class="role-grid reveal-stagger">
             ${sp.roles
               .map(
                 (r) => `
@@ -1023,6 +1259,12 @@
     const viewMid = window.innerHeight * 0.58;
     const progress = Math.max(0, Math.min(1, (viewMid - rect.top) / Math.max(1, rect.height)));
     fill.style.height = `${(progress * 100).toFixed(1)}%`;
+    wrap.classList.toggle("has-progress", progress > 0.01);
+
+    wrap.querySelectorAll(".tl-item").forEach((item) => {
+      const itemRect = item.getBoundingClientRect();
+      item.classList.toggle("is-reached", itemRect.top + 32 <= viewMid);
+    });
   }
 
   /* ------------------------------------------------------------------------
@@ -1033,6 +1275,7 @@
     if (!main) return;
     const { LINKS, IMAGES } = window.SITE_META;
     const cp = c.campaignPage;
+    const heroAnimClass = isInitialRender ? "hero-animate" : "";
     const stepLabels = currentLang === "bn" ? ["১", "২", "৩", "৪", "৫"] : ["1", "2", "3", "4", "5"];
     const stepLinks = [
       "silsila.html#ch-01",
@@ -1043,13 +1286,15 @@
     ];
 
     main.innerHTML = `
-      <section class="sub-hero">
+      <section class="sub-hero ${heroAnimClass}">
+        <canvas class="hero-particles" aria-hidden="true"></canvas>
+        <div class="hero-aura hero-aura--clay" aria-hidden="true"></div>
         <div class="sub-hero-bg" style="background-image:url('${IMAGES.protestNightMics}');background-position:center 28%" aria-hidden="true"></div>
         <div class="sub-watermark" aria-hidden="true">${esc(cp.watermark)}</div>
         <div class="wrap sub-hero-inner">
           <a href="silsila.html" class="sub-back">${ICONS.arrowLeft} <span>${esc(cp.backSilsila)}</span></a>
           <p class="eyebrow">${esc(cp.eyebrow)}</p>
-          <h1 class="sub-title">${esc(cp.title)}</h1>
+          <h1 class="sub-title"><span class="line-mask"><span class="line-inner">${esc(cp.title)}</span></span></h1>
           <p class="lead">${esc(cp.subtitle)}</p>
           <div class="chapter-stepper" aria-label="Chapters">
             ${stepLabels
@@ -1064,6 +1309,8 @@
           </div>
         </div>
       </section>
+
+      ${renderMottoMarquee(c, true)}
 
       <section class="band band--paper">
         <div class="wrap">
@@ -1091,16 +1338,18 @@
               </table>
             </div>
 
-            <figure class="campaign-side-fig">
+            <figure class="campaign-side-fig reveal-media">
               <img src="${cp.figureSrc}" alt="${esc(cp.figureCaption)}" data-lightbox-src="${cp.figureSrc}" data-lightbox-cap="${esc(cp.figureCaption)}" />
               <figcaption>${esc(cp.figureCaption)}</figcaption>
             </figure>
           </div>
 
-          <div class="reveal">
-            <p class="eyebrow">${esc(cp.agendaEyebrow)}</p>
-            <h2 class="h2">${esc(cp.agendaTitle)}</h2>
-            <div class="agenda-grid">
+          <div>
+            <div class="reveal">
+              <p class="eyebrow">${esc(cp.agendaEyebrow)}</p>
+              <h2 class="h2">${esc(cp.agendaTitle)}</h2>
+            </div>
+            <div class="agenda-grid reveal-stagger">
               ${cp.agendaItems
                 .map(
                   (a) => `
@@ -1142,12 +1391,12 @@
               .join("")}
           </div>
 
-          <div class="archive-grid" id="archive-grid"></div>
+          <div class="archive-grid reveal-stagger" id="archive-grid"></div>
         </div>
       </section>
 
       <section class="band band--paper" style="padding-block:clamp(48px,6vw,76px)">
-        <div class="wrap page-nav-grid">
+        <div class="wrap page-nav-grid reveal-stagger">
           <a href="${cp.prevCard.href}" class="page-nav-card">
             <span class="page-nav-eyebrow">${esc(cp.prevCard.eyebrow)}</span>
             <span class="page-nav-title">← ${esc(cp.prevCard.title)}</span>
@@ -1160,22 +1409,26 @@
       </section>
     `;
 
-    renderArchiveCards(c);
+    renderArchiveCards(c, false);
     bindArchiveFilters(c);
     bindLightbox();
   }
 
-  function renderArchiveCards(c) {
+  function renderArchiveCards(c, animateFilter = false) {
     const grid = document.getElementById("archive-grid");
     if (!grid) return;
     const filtered = c.opinions.items.filter(
       (item) => activeArchiveFilter === "all" || item.categoryKey === activeArchiveFilter
     );
 
+    if (animateFilter) {
+      grid.classList.add("is-visible");
+    }
+
     grid.innerHTML = filtered
       .map(
-        (op) => `
-      <article class="archive-card">
+        (op, idx) => `
+      <article class="archive-card ${animateFilter ? "is-entering" : ""}" ${animateFilter ? `style="animation-delay:${Math.min(idx * 45, 360)}ms"` : ""}>
         <div>
           ${
             op.posterImage
@@ -1210,6 +1463,7 @@
     });
 
     bindLightbox();
+    bindCardTiltAndGlow(grid);
   }
 
   function bindArchiveFilters(c) {
@@ -1218,7 +1472,7 @@
       pill.addEventListener("click", () => {
         activeArchiveFilter = pill.getAttribute("data-filter") || "all";
         pills.forEach((p) => p.classList.toggle("is-active", p === pill));
-        renderArchiveCards(c);
+        renderArchiveCards(c, true);
       });
     });
   }
@@ -1264,6 +1518,7 @@
       modal.className = "lightbox";
       modal.setAttribute("role", "dialog");
       modal.setAttribute("aria-modal", "true");
+      modal.setAttribute("aria-hidden", "true");
       modal.innerHTML = `
         <button type="button" class="lightbox-close" id="lightbox-close" aria-label="Close">×</button>
         <div class="lightbox-inner">
@@ -1273,13 +1528,18 @@
       `;
       document.body.appendChild(modal);
 
+      const closeModal = () => {
+        modal.classList.remove("is-open");
+        modal.setAttribute("aria-hidden", "true");
+      };
+
       modal.addEventListener("click", (e) => {
         if (e.target === modal || e.target.id === "lightbox-close") {
-          modal.classList.remove("is-open");
+          closeModal();
         }
       });
       document.addEventListener("keydown", (e) => {
-        if (e.key === "Escape") modal.classList.remove("is-open");
+        if (e.key === "Escape") closeModal();
       });
     }
 
@@ -1295,18 +1555,44 @@
         }
         if (lCap) lCap.textContent = img.getAttribute("data-lightbox-cap") || "";
         modal.classList.add("is-open");
+        modal.setAttribute("aria-hidden", "false");
       });
     });
   }
 
+  function ensureScrollProgress() {
+    let bar = document.getElementById("scroll-progress");
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.id = "scroll-progress";
+      bar.className = "scroll-progress";
+      bar.setAttribute("aria-hidden", "true");
+      document.body.prepend(bar);
+    }
+    return bar;
+  }
+
+  function updateScrollProgress() {
+    const bar = document.getElementById("scroll-progress");
+    if (!bar) return;
+    const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+    const ratio = docHeight > 0 ? Math.max(0, Math.min(1, window.scrollY / docHeight)) : 0;
+    bar.style.transform = `scaleX(${ratio.toFixed(4)})`;
+  }
+
   function setupScrollReveal() {
-    const nodes = document.querySelectorAll(".reveal");
+    if (revealObserver) {
+      revealObserver.disconnect();
+      revealObserver = null;
+    }
+    const nodes = document.querySelectorAll(".reveal, .reveal-stagger, .reveal-media");
     if (!nodes.length) return;
     if (!("IntersectionObserver" in window)) {
       nodes.forEach((n) => n.classList.add("is-visible"));
       return;
     }
-    const io = new IntersectionObserver(
+    const viewportH = window.innerHeight || 800;
+    revealObserver = new IntersectionObserver(
       (entries, obs) => {
         entries.forEach((entry) => {
           if (entry.isIntersecting) {
@@ -1315,9 +1601,458 @@
           }
         });
       },
-      { threshold: 0.06 }
+      { threshold: 0.01, rootMargin: "0px 0px 40px 0px" }
     );
-    nodes.forEach((n) => io.observe(n));
+    const immediateNodes = [];
+    nodes.forEach((n) => {
+      const rect = n.getBoundingClientRect();
+      if (rect.top < viewportH * 0.96) {
+        if (isInitialRender && rect.bottom > 0) {
+          immediateNodes.push(n);
+        } else {
+          n.classList.add("is-visible");
+        }
+      } else {
+        revealObserver.observe(n);
+      }
+    });
+
+    if (immediateNodes.length) {
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          immediateNodes.forEach((n) => n.classList.add("is-visible"));
+        });
+      });
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     Immersive Motion Suite:
+     Intro Curtain, Hero Particles, Parallax, 3D Tilt & Spotlight Glow,
+     Magnetic Buttons, Smooth Accordion, Bilingual Stat Counters, Cursor Halo
+     ------------------------------------------------------------------------ */
+  function playIntroCurtain(brand) {
+    if (prefersReducedMotion()) return;
+    const curtain = document.createElement("div");
+    curtain.className = "page-curtain";
+    curtain.setAttribute("aria-hidden", "true");
+    curtain.innerHTML = `<span class="page-curtain-mark"><span>${esc(brand)}</span><span class="page-curtain-dot"></span></span>`;
+    document.body.appendChild(curtain);
+    setTimeout(() => {
+      if (curtain.parentNode) curtain.parentNode.removeChild(curtain);
+    }, 950);
+  }
+
+  function initHeroParticles() {
+    if (particleRafId) {
+      cancelAnimationFrame(particleRafId);
+      particleRafId = null;
+    }
+    if (typeof particleCleanup === "function") {
+      particleCleanup();
+      particleCleanup = null;
+    }
+    if (prefersReducedMotion()) return;
+
+    const canvas = document.querySelector(".hero-particles");
+    if (!canvas) return;
+    const host = canvas.parentElement;
+    const ctx = canvas.getContext("2d");
+    if (!host || !ctx) return;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let width = 0;
+    let height = 0;
+    const pointer = { x: -9999, y: -9999, active: false };
+    const isSubHero = host.classList.contains("sub-hero");
+    const count = isSubHero ? 26 : 42;
+    const particles = [];
+
+    function resize() {
+      const rect = host.getBoundingClientRect();
+      width = Math.max(1, rect.width);
+      height = Math.max(1, rect.height);
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    resize();
+
+    for (let i = 0; i < count; i++) {
+      const warm = i % 3 !== 0;
+      particles.push({
+        x: Math.random() * width,
+        y: Math.random() * height,
+        vx: (Math.random() - 0.5) * 0.28,
+        vy: -(0.14 + Math.random() * 0.34),
+        r: 1.1 + Math.random() * 2.1,
+        alpha: 0.2 + Math.random() * 0.45,
+        phase: Math.random() * Math.PI * 2,
+        color: warm ? "236, 138, 99" : "180, 202, 245"
+      });
+    }
+
+    const onMove = (e) => {
+      const rect = host.getBoundingClientRect();
+      pointer.x = e.clientX - rect.left;
+      pointer.y = e.clientY - rect.top;
+      pointer.active = true;
+    };
+    const onLeave = () => {
+      pointer.active = false;
+    };
+    const onResize = () => resize();
+
+    host.addEventListener("pointermove", onMove, { passive: true });
+    host.addEventListener("pointerleave", onLeave, { passive: true });
+    window.addEventListener("resize", onResize, { passive: true });
+
+    particleCleanup = () => {
+      host.removeEventListener("pointermove", onMove);
+      host.removeEventListener("pointerleave", onLeave);
+      window.removeEventListener("resize", onResize);
+    };
+
+    function tick(now) {
+      particleRafId = requestAnimationFrame(tick);
+      if (document.hidden) return;
+      const rect = host.getBoundingClientRect();
+      if (rect.bottom < -40 || rect.top > window.innerHeight + 40) return;
+
+      ctx.clearRect(0, 0, width, height);
+
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        p.x += p.vx + Math.sin(now * 0.0007 + p.phase) * 0.12;
+        p.y += p.vy;
+
+        if (pointer.active) {
+          const dx = p.x - pointer.x;
+          const dy = p.y - pointer.y;
+          const distSq = dx * dx + dy * dy;
+          if (distSq > 1 && distSq < 15000) {
+            const dist = Math.sqrt(distSq);
+            const force = (122 - dist) / 122;
+            p.x += (dx / dist) * force * 0.9;
+            p.y += (dy / dist) * force * 0.9;
+          }
+        }
+
+        if (p.y < -12) {
+          p.y = height + 12;
+          p.x = Math.random() * width;
+        }
+        if (p.x < -12) p.x = width + 12;
+        if (p.x > width + 12) p.x = -12;
+
+        const twinkle = 0.65 + 0.35 * Math.sin(now * 0.002 + p.phase);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${p.color}, ${(p.alpha * twinkle).toFixed(3)})`;
+        ctx.fill();
+
+        for (let j = i + 1; j < particles.length; j++) {
+          const q = particles[j];
+          const dx = p.x - q.x;
+          const dy = p.y - q.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < 11000) {
+            const lineAlpha = (1 - d2 / 11000) * 0.11;
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y);
+            ctx.lineTo(q.x, q.y);
+            ctx.strokeStyle = `rgba(236, 138, 99, ${lineAlpha.toFixed(3)})`;
+            ctx.lineWidth = 0.7;
+            ctx.stroke();
+          }
+        }
+      }
+    }
+
+    particleRafId = requestAnimationFrame(tick);
+  }
+
+  function bindHeroMouseParallax() {
+    if (prefersReducedMotion() || !hasFinePointer()) return;
+    const hero = document.querySelector(".hero");
+    if (!hero) return;
+    const frame = hero.querySelector(".hero-portrait-frame");
+    const ghost = hero.querySelector(".hero-ghost");
+
+    hero.addEventListener(
+      "pointermove",
+      (e) => {
+        const rect = hero.getBoundingClientRect();
+        const nx = (e.clientX - rect.left) / Math.max(1, rect.width) - 0.5;
+        const ny = (e.clientY - rect.top) / Math.max(1, rect.height) - 0.5;
+        if (frame) {
+          frame.style.setProperty("--px", `${(nx * -18).toFixed(1)}px`);
+          frame.style.setProperty("--py", `${(ny * -10).toFixed(1)}px`);
+        }
+        if (ghost) {
+          ghost.style.setProperty("--wx", `${(nx * 28).toFixed(1)}px`);
+        }
+      },
+      { passive: true }
+    );
+
+    hero.addEventListener("pointerleave", () => {
+      if (frame) {
+        frame.style.setProperty("--px", "0px");
+        frame.style.setProperty("--py", "0px");
+      }
+      if (ghost) {
+        ghost.style.setProperty("--wx", "0px");
+      }
+    });
+  }
+
+  function updateScrollParallax() {
+    if (prefersReducedMotion()) return;
+    const y = window.scrollY || window.pageYOffset || 0;
+    const vh = window.innerHeight || 800;
+
+    const hero = document.querySelector(".hero");
+    if (hero && y < vh * 1.35) {
+      const frame = hero.querySelector(".hero-portrait-frame");
+      const ghost = hero.querySelector(".hero-ghost");
+      if (frame) frame.style.setProperty("--sy", `${(y * 0.1).toFixed(1)}px`);
+      if (ghost) ghost.style.setProperty("--wy", `${(y * 0.22).toFixed(1)}px`);
+    }
+
+    const subHero = document.querySelector(".sub-hero");
+    if (subHero && y < vh) {
+      const bg = subHero.querySelector(".sub-hero-bg");
+      const wm = subHero.querySelector(".sub-watermark");
+      if (bg) bg.style.transform = `translate3d(0, ${(y * 0.24).toFixed(1)}px, 0) scale(1.06)`;
+      if (wm) wm.style.setProperty("--wy", `${(y * 0.16).toFixed(1)}px`);
+    }
+
+    const spotlight = document.getElementById("campaign-spotlight");
+    if (spotlight) {
+      const bg = spotlight.querySelector(".spotlight-bg");
+      if (bg) {
+        const rect = spotlight.getBoundingClientRect();
+        if (rect.bottom > 0 && rect.top < vh) {
+          const progress = (vh - rect.top) / (vh + rect.height);
+          const offset = (progress - 0.5) * 76;
+          bg.style.transform = `translate3d(0, ${offset.toFixed(1)}px, 0) scale(1.12)`;
+        }
+      }
+    }
+  }
+
+  function bindCardTiltAndGlow(root = document) {
+    if (prefersReducedMotion() || !hasFinePointer()) return;
+    const glowSelectors =
+      ".chapter-card, .field-card, .agenda-card, .role-box, .archive-card, .social-card, .creed-card, .opinion-poster, .page-nav-card";
+    const tiltSelectors =
+      ".chapter-card, .field-card, .agenda-card, .role-box, .archive-card, .opinion-poster, .page-nav-card";
+
+    root.querySelectorAll(glowSelectors).forEach((card) => {
+      card.classList.add("fx-card");
+      if (card.dataset.fxBound === "1") return;
+      card.dataset.fxBound = "1";
+      const shouldTilt = card.matches(tiltSelectors);
+
+      card.addEventListener("pointermove", (e) => {
+        const rect = card.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        card.style.setProperty("--mx", `${x.toFixed(1)}px`);
+        card.style.setProperty("--my", `${y.toFixed(1)}px`);
+
+        if (shouldTilt) {
+          const rx = ((y / Math.max(1, rect.height)) - 0.5) * -7;
+          const ry = ((x / Math.max(1, rect.width)) - 0.5) * 8;
+          card.classList.add("is-tilting");
+          card.style.transform = `perspective(900px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) translateY(-4px)`;
+        }
+      });
+
+      card.addEventListener("pointerleave", () => {
+        if (shouldTilt) {
+          card.classList.remove("is-tilting");
+          card.style.transform = "";
+        }
+      });
+    });
+  }
+
+  function bindMagneticElements(root = document) {
+    if (prefersReducedMotion() || !hasFinePointer()) return;
+    const selector = ".btn, .circle-btn, .lang-switch, .footer-social-btn, .step-circle";
+    root.querySelectorAll(selector).forEach((el) => {
+      if (el.dataset.magBound === "1") return;
+      el.dataset.magBound = "1";
+
+      el.addEventListener("pointermove", (e) => {
+        const rect = el.getBoundingClientRect();
+        const dx = ((e.clientX - (rect.left + rect.width / 2)) / Math.max(1, rect.width)) * 11;
+        const dy = ((e.clientY - (rect.top + rect.height / 2)) / Math.max(1, rect.height)) * 9;
+        el.style.transform = `translate3d(${dx.toFixed(1)}px, ${(dy - 2).toFixed(1)}px, 0)`;
+      });
+
+      el.addEventListener("pointerleave", () => {
+        el.style.transform = "";
+      });
+    });
+  }
+
+  function bindSmoothAccordion() {
+    if (prefersReducedMotion()) return;
+    document.querySelectorAll(".accordion details").forEach((details) => {
+      if (details.dataset.accBound === "1") return;
+      details.dataset.accBound = "1";
+      const summary = details.querySelector("summary");
+      const body = details.querySelector(".acc-body");
+      if (!summary || !body || typeof details.animate !== "function") return;
+
+      let anim = null;
+      summary.addEventListener("click", (e) => {
+        e.preventDefault();
+        if (anim) anim.cancel();
+        details.style.overflow = "hidden";
+
+        if (details.open) {
+          const startH = `${details.offsetHeight}px`;
+          const endH = `${summary.offsetHeight}px`;
+          anim = details.animate({ height: [startH, endH] }, { duration: 300, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+          anim.onfinish = () => {
+            details.open = false;
+            details.style.height = "";
+            details.style.overflow = "";
+            anim = null;
+          };
+          anim.oncancel = () => {
+            details.style.height = "";
+            details.style.overflow = "";
+          };
+        } else {
+          const startH = `${details.offsetHeight}px`;
+          details.open = true;
+          const endH = `${details.offsetHeight}px`;
+          anim = details.animate({ height: [startH, endH] }, { duration: 340, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+          anim.onfinish = () => {
+            details.style.height = "";
+            details.style.overflow = "";
+            anim = null;
+          };
+          anim.oncancel = () => {
+            details.style.height = "";
+            details.style.overflow = "";
+          };
+        }
+      });
+    });
+  }
+
+  function setupStatCounters() {
+    if (counterObserver) {
+      counterObserver.disconnect();
+      counterObserver = null;
+    }
+    const vals = document.querySelectorAll(".stat-val");
+    if (!vals.length || prefersReducedMotion() || !("IntersectionObserver" in window)) return;
+
+    const bnDigits = ["০", "১", "২", "৩", "৪", "৫", "৬", "৭", "৮", "৯"];
+    const toEnDigits = (s) => s.replace(/[০-৯]/g, (d) => String(bnDigits.indexOf(d)));
+    const toBnDigits = (s) => s.replace(/[0-9]/g, (d) => bnDigits[Number(d)]);
+
+    function animateVal(el) {
+      const raw = el.dataset.targetVal || el.textContent.trim();
+      el.dataset.targetVal = raw;
+      const isBn = /[০-৯]/.test(raw);
+      const hasComma = raw.includes(",");
+      const en = toEnDigits(raw);
+      const match = en.match(/^([^\d]*)([\d,]+)(.*)$/);
+      if (!match) return;
+
+      const prefix = match[1];
+      const target = parseInt(match[2].replace(/,/g, ""), 10);
+      const suffix = match[3];
+      if (!Number.isFinite(target) || target <= 0) return;
+
+      const duration = 1350;
+      const start = performance.now();
+
+      function step(now) {
+        const t = Math.min(1, (now - start) / duration);
+        const eased = 1 - Math.pow(1 - t, 3);
+        const current = Math.round(target * eased);
+        let formatted = hasComma ? current.toLocaleString("en-US") : String(current);
+        if (isBn) formatted = toBnDigits(formatted);
+        el.textContent = `${prefix}${formatted}${suffix}`;
+        if (t < 1) requestAnimationFrame(step);
+      }
+
+      requestAnimationFrame(step);
+    }
+
+    counterObserver = new IntersectionObserver(
+      (entries, obs) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            animateVal(entry.target);
+            obs.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.35 }
+    );
+
+    vals.forEach((el) => counterObserver.observe(el));
+  }
+
+  function initCursorHalo() {
+    if (cursorHaloBound || prefersReducedMotion() || !hasFinePointer()) return;
+    cursorHaloBound = true;
+
+    const halo = document.createElement("div");
+    halo.className = "cursor-halo";
+    halo.setAttribute("aria-hidden", "true");
+    document.body.appendChild(halo);
+
+    let tx = -100;
+    let ty = -100;
+    let cx = -100;
+    let cy = -100;
+    let raf = null;
+
+    function loop() {
+      cx += (tx - cx) * 0.18;
+      cy += (ty - cy) * 0.18;
+      const half = halo.offsetWidth / 2;
+      halo.style.transform = `translate3d(${(cx - half).toFixed(1)}px, ${(cy - half).toFixed(1)}px, 0)`;
+      if (Math.abs(tx - cx) > 0.35 || Math.abs(ty - cy) > 0.35) {
+        raf = requestAnimationFrame(loop);
+      } else {
+        raf = null;
+      }
+    }
+
+    document.addEventListener(
+      "pointermove",
+      (e) => {
+        tx = e.clientX;
+        ty = e.clientY;
+        halo.classList.add("is-active");
+        const target = e.target;
+        const isZoom = Boolean(target && target.closest && target.closest("[data-lightbox-src]"));
+        const isInteractive = Boolean(
+          target && target.closest && target.closest("a, button, summary, input, select, textarea, .chapter-card")
+        );
+        halo.classList.toggle("is-zoom", isZoom);
+        halo.classList.toggle("is-hover", !isZoom && isInteractive);
+        if (!raf) raf = requestAnimationFrame(loop);
+      },
+      { passive: true }
+    );
+
+    document.addEventListener("pointerleave", () => {
+      halo.classList.remove("is-active");
+    });
   }
 
   let lastScrollY = 0;
@@ -1333,14 +2068,45 @@
       }
     }
     lastScrollY = y;
+    revealVisibleFallback();
     updateTimelineFill();
+    updateScrollProgress();
+    updateScrollParallax();
+  }
+
+  function revealVisibleFallback() {
+    const vh = window.innerHeight || 800;
+    document
+      .querySelectorAll(".reveal:not(.is-visible), .reveal-stagger:not(.is-visible), .reveal-media:not(.is-visible)")
+      .forEach((el) => {
+        const rect = el.getBoundingClientRect();
+        if (rect.top < vh + 40 && rect.bottom > -40) {
+          el.classList.add("is-visible");
+          if (revealObserver) revealObserver.unobserve(el);
+        }
+      });
+  }
+
+  function onScrollEvent() {
+    if (scrollRafId) return;
+    scrollRafId = window.requestAnimationFrame(() => {
+      scrollRafId = null;
+      handleScroll();
+    });
   }
 
   function renderAll() {
     stopOpinionAutoPlay();
+    stopChroniclesAutoPlay();
     setLangAttributes(currentLang);
+    ensureScrollProgress();
     const c = window.SITE_CONTENT[currentLang];
     const page = getPageKey();
+
+    if (isInitialRender) {
+      playIntroCurtain(c.brand);
+      initCursorHalo();
+    }
 
     renderHeader(c, page);
     renderMobileDock(c, page);
@@ -1350,12 +2116,27 @@
     else if (page === "silsila") renderSilsilaPage(c);
     else if (page === "campaign") renderCampaignPage(c);
 
+    if (!isInitialRender) {
+      const main = document.getElementById("page-main");
+      if (main) {
+        main.classList.remove("lang-transition");
+        void main.offsetWidth;
+        main.classList.add("lang-transition");
+      }
+    }
+
     renderFooter(c, page);
     setupScrollReveal();
+    initHeroParticles();
+    bindHeroMouseParallax();
+    bindCardTiltAndGlow(document);
+    bindMagneticElements(document);
+    setupStatCounters();
     handleScroll();
+    isInitialRender = false;
   }
 
-  window.addEventListener("scroll", handleScroll, { passive: true });
+  window.addEventListener("scroll", onScrollEvent, { passive: true });
   window.addEventListener("DOMContentLoaded", () => {
     renderAll();
     if (window.location.hash && window.location.hash.length > 1) {

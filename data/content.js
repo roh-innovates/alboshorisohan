@@ -302,10 +302,10 @@
             caption: "রাজপথের প্রতিবাদের আদলে নির্মিত সংগ্রামী আলোকচিত্র।"
           },
           {
-            src: IMAGES.protestRainSpeech,
-            pos: "center 16%",
-            tag: "মাঠের সংগ্রাম",
-            caption: "ছাতা মাথায় নিয়ে বৃষ্টির মাঝেও জনগণের দাবি তুলে ধরার অদম্য মুহূর্ত।"
+            src: IMAGES.protestYouthMic,
+            pos: "center 22%",
+            tag: "তারুণ্যের কণ্ঠস্বর",
+            caption: "শিবগঞ্জের তরুণ ও সাধারণ মানুষের মাঝে দাঁড়িয়ে অধিকার ও পরিবর্তনের আহ্বান।"
           }
         ]
       },
@@ -1178,10 +1178,10 @@
             caption: "Iconic high-contrast crimson rally portrait symbolizing fearless youth advocacy."
           },
           {
-            src: IMAGES.protestRainSpeech,
-            pos: "center 16%",
-            tag: "Rain or Shine",
-            caption: "Speaking into the microphone under an umbrella during a rainy civic rally."
+            src: IMAGES.protestYouthMic,
+            pos: "center 22%",
+            tag: "Voice of Youth",
+            caption: "Addressing youth and citizens in Shibganj with a call for rights and reform."
           }
         ]
       },
